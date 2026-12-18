@@ -1,0 +1,8 @@
+numpy>=1.26.0
+Pillow>=10.0.0
+opencv-python>=4.9.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+pytesseract>=0.3.13
+psutil>=6.0.0

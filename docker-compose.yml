@@ -1,0 +1,93 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: visguard-redis
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  cv-worker:
+    build:
+      context: ./cv-worker
+    container_name: visguard-cv-worker
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - ARTIFACT_DIR=/data/artifacts
+      - OCR_BACKEND=${OCR_BACKEND:-rapidocr}
+      - LAZY_IDLE_TTL_SEC=${LAZY_IDLE_TTL_SEC:-300}
+      - CACHE_TTL_SEC=${CACHE_TTL_SEC:-3600}
+    volumes:
+      - visguard_artifacts:/data/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/internal/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api-go:
+    build:
+      context: ./backend-go
+    container_name: visguard-api-go
+    environment:
+      - PORT=8080
+      - REDIS_ADDR=redis:6379
+      - WORKER_URL=http://cv-worker:8001
+      - ARTIFACT_DIR=/data/artifacts
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-*}
+      - CACHE_TTL_SEC=${CACHE_TTL_SEC:-3600}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-15}
+    volumes:
+      - visguard_artifacts:/data/artifacts
+    ports:
+      - "${API_PORT:-8880}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    depends_on:
+      redis:
+        condition: service_healthy
+      cv-worker:
+        condition: service_healthy
+    restart: unless-stopped
+
+  fe:
+    build:
+      context: ./frontend
+    container_name: visguard-fe
+    ports:
+      - "${FE_PORT:-8888}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    depends_on:
+      api-go:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: visguard-cloudflared
+    profiles: ["cloudflare"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      fe:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  visguard_artifacts:

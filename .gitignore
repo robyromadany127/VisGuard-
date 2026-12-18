@@ -1,0 +1,33 @@
+# Presentation, Videos & Reports (excluded — code & runtime support only)
+sample_video_presentasi/
+video_presentasi_visguard/
+*.mp4
+*.srt
+*.docx
+*.pdf
+*.pptx
+
+# Secrets & Runtime Data
+.env
+data/
+
+# Go Build Artifacts
+*.exe
+*.test
+backend-go/visguard-api
+
+# Frontend Dependencies & Build Output
+frontend/node_modules/
+frontend/dist/
+frontend/.wrangler/
+
+# Python Cache & Virtual Environments
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
